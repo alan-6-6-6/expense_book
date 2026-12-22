@@ -146,4 +146,48 @@ void main() {
       expect(parseAmountToCents('999999.99'), 99999999);
     });
   });
+
+  group('记录排序', () {
+    test('按发生时间倒序，同一时间后保存的排在前', () {
+      final older = record(
+        id: 'older',
+        amountInCents: 100,
+        occurredAt: DateTime(2026, 12, 14, 9),
+      );
+      final sameTimeFirstSaved = record(
+        id: 'first',
+        amountInCents: 200,
+        occurredAt: DateTime(2026, 12, 15, 10),
+      );
+      final sameTimeLaterSaved = record(
+        id: 'second',
+        amountInCents: 300,
+        occurredAt: DateTime(2026, 12, 15, 10),
+      );
+
+      final sorted = sortExpenseRecords([
+        older,
+        sameTimeFirstSaved,
+        sameTimeLaterSaved,
+      ]);
+
+      expect(sorted.map((r) => r.id).toList(), ['second', 'first', 'older']);
+    });
+  });
+
+  group('发生时间展示', () {
+    final now = DateTime(2026, 12, 15, 20);
+
+    test('同一天显示 今天 HH:mm', () {
+      expect(formatOccurredAt(DateTime(2026, 12, 15, 9, 5), now), '今天 09:05');
+    });
+
+    test('其他日期显示 MM-DD HH:mm', () {
+      expect(
+        formatOccurredAt(DateTime(2026, 12, 14, 18, 30), now),
+        '12-14 18:30',
+      );
+      expect(formatOccurredAt(DateTime(2025, 1, 2, 3, 4), now), '01-02 03:04');
+    });
+  });
 }

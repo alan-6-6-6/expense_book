@@ -15,3 +15,13 @@ class ExpenseFormDraft {
     amount = '';
   }
 }
+
+class ExpenseFormSubmission {
+  const ExpenseFormSubmission({
+    required this.description,
+    required this.amountInCents,
+  });
+
+  final String description;
+  final int amountInCents;
+}
