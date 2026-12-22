@@ -190,4 +190,25 @@ void main() {
       expect(formatOccurredAt(DateTime(2025, 1, 2, 3, 4), now), '01-02 03:04');
     });
   });
+
+  group('待同步数量', () {
+    test('等于本机全部费用记录条数', () {
+      expect(pendingSyncCount(const []), 0);
+      expect(
+        pendingSyncCount([
+          record(
+            id: 'a',
+            amountInCents: 100,
+            occurredAt: DateTime(2026, 12, 1),
+          ),
+          record(
+            id: 'b',
+            amountInCents: 100,
+            occurredAt: DateTime(2026, 12, 2),
+          ),
+        ]),
+        2,
+      );
+    });
+  });
 }

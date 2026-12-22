@@ -456,4 +456,65 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(expenseRecordsStorageKey), raw);
   });
+
+  testWidgets('空状态显示尚未同步、待同步数量 0 与仅本机保存说明', (tester) async {
+    await pumpHome(tester, now: now, store: FakeExpenseStore());
+
+    expect(find.text('最后同步时间'), findsOneWidget);
+    expect(find.text('尚未同步'), findsOneWidget);
+    expect(find.text('待同步数量'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('pending-count'))).data,
+      '0',
+    );
+    expect(find.text('数据仅保存在本机，尚未开启云端同步'), findsOneWidget);
+    expect(find.textContaining('已同步'), findsNothing);
+  });
+
+  testWidgets('保存费用后待同步数量加 1 且费用行显示待同步', (tester) async {
+    await pumpHome(tester, now: now, store: FakeExpenseStore());
+
+    await openFormAndFill(tester, description: '进货', amount: '12.50');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('pending-count'))).data,
+      '1',
+    );
+    expect(find.text('待同步'), findsOneWidget);
+    expect(find.textContaining('已同步'), findsNothing);
+
+    await flushSnackBar(tester);
+  });
+
+  testWidgets('待同步数量等于本机全部记录数，每条费用行都标记待同步', (tester) async {
+    await pumpHome(
+      tester,
+      now: now,
+      store: FakeExpenseStore(
+        records: [
+          record(
+            id: 'a',
+            description: '进货',
+            amountInCents: 1250,
+            occurredAt: DateTime(2026, 12, 15, 9),
+          ),
+          record(
+            id: 'b',
+            description: '水电',
+            amountInCents: 30000,
+            occurredAt: DateTime(2026, 12, 14, 9),
+          ),
+        ],
+      ),
+    );
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('pending-count'))).data,
+      '2',
+    );
+    expect(find.text('待同步'), findsNWidgets(2));
+    expect(find.textContaining('已同步'), findsNothing);
+  });
 }
