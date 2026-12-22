@@ -1,6 +1,9 @@
-import 'package:expense_book/expense_rules.dart';
-import 'package:expense_book/expense_store.dart';
+import 'package:expense_book/domain/expense_rules.dart';
 import 'package:expense_book/main.dart';
+import 'package:expense_book/repositories/expense_repository.dart';
+import 'package:expense_book/repositories/local_expense_repository.dart';
+import 'package:expense_book/services/shared_preferences_key_value_store.dart';
+import 'package:expense_book/viewmodels/home_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,8 +22,8 @@ ExpenseRecord record({
   );
 }
 
-class FakeExpenseStore implements ExpenseStore {
-  FakeExpenseStore({
+class FakeExpenseRepository implements ExpenseRepository {
+  FakeExpenseRepository({
     List<ExpenseRecord> records = const [],
     this.corrupted = false,
   }) : records = [...records];
@@ -30,7 +33,7 @@ class FakeExpenseStore implements ExpenseStore {
   int saveCalls = 0;
 
   @override
-  Future<ExpenseLoadResult> load() async {
+  Future<ExpenseLoadResult> loadRecords() async {
     if (corrupted) {
       return const ExpenseLoadResult.corrupted();
     }
@@ -38,7 +41,7 @@ class FakeExpenseStore implements ExpenseStore {
   }
 
   @override
-  Future<void> save(List<ExpenseRecord> records) async {
+  Future<void> saveRecords(List<ExpenseRecord> records) async {
     saveCalls++;
     this.records = [...records];
   }
@@ -46,11 +49,16 @@ class FakeExpenseStore implements ExpenseStore {
 
 Future<void> pumpHome(
   WidgetTester tester, {
-  required ExpenseStore store,
+  required ExpenseRepository store,
   DateTime? now,
   DateTime Function()? clock,
 }) async {
-  await tester.pumpWidget(MyApp(store: store, now: now, clock: clock));
+  final effectiveClock = clock ?? (now == null ? null : () => now);
+  await tester.pumpWidget(
+    MyApp(
+      viewModel: HomeViewModel(repository: store, clock: effectiveClock),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -77,7 +85,7 @@ void main() {
   final now = DateTime(2026, 12, 15, 10);
 
   testWidgets('无记录时显示标题、空状态、本月总额与备用金', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     expect(find.text('门店费用簿'), findsOneWidget);
     expect(find.text('还没有费用，点下方按钮记一笔'), findsOneWidget);
@@ -92,7 +100,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
@@ -120,7 +128,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
@@ -143,7 +151,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
@@ -165,7 +173,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
@@ -184,7 +192,7 @@ void main() {
   });
 
   testWidgets('首页有唯一的记一笔主按钮，点击弹出底部表单', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     expect(find.text('记一笔'), findsOneWidget);
 
@@ -207,7 +215,7 @@ void main() {
   });
 
   testWidgets('点击遮罩关闭底部表单并丢弃未保存内容', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     await openFormAndFill(tester, description: '进货', amount: '12.50');
     expect(find.text('进货'), findsOneWidget);
@@ -227,7 +235,7 @@ void main() {
   });
 
   testWidgets('下滑关闭底部表单并丢弃未保存内容', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     await openFormAndFill(tester, description: '进货', amount: '12.50');
 
@@ -246,7 +254,7 @@ void main() {
   });
 
   testWidgets('费用说明为空或仅空白时字段下方提示且不关闭表单', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
     await openFormAndFill(tester, description: ' \n\t ', amount: '12');
     await tester.tap(find.text('保存'));
     await tester.pump();
@@ -256,7 +264,7 @@ void main() {
   });
 
   testWidgets('费用说明超过 100 字时字段下方提示，修改后立即清除', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
     await openFormAndFill(tester, description: 'a' * 101, amount: '12');
     await tester.tap(find.text('保存'));
     await tester.pump();
@@ -278,7 +286,7 @@ void main() {
   });
 
   testWidgets('金额非法时字段下方显示对应错误提示', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
     await tester.tap(find.text('记一笔'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('description-field')), '进货');
@@ -303,7 +311,7 @@ void main() {
   });
 
   testWidgets('修改字段后只清除该字段的错误提示', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
     await tester.tap(find.text('记一笔'));
     await tester.pumpAndSettle();
 
@@ -327,7 +335,7 @@ void main() {
   });
 
   testWidgets('保存合法费用后表单关闭、置顶并提示已保存在本机', (tester) async {
-    final store = FakeExpenseStore();
+    final store = FakeExpenseRepository();
     await pumpHome(tester, now: now, store: store);
     expect(find.text('还没有费用，点下方按钮记一笔'), findsOneWidget);
 
@@ -351,7 +359,7 @@ void main() {
   });
 
   testWidgets('新记录排在列表顶部并展示发生时间', (tester) async {
-    final store = FakeExpenseStore(
+    final store = FakeExpenseRepository(
       records: [
         record(
           id: 'old',
@@ -381,7 +389,7 @@ void main() {
   });
 
   testWidgets('取消表单不产生费用记录', (tester) async {
-    final store = FakeExpenseStore();
+    final store = FakeExpenseRepository();
     await pumpHome(tester, now: now, store: store);
 
     await openFormAndFill(tester, description: '进货', amount: '12.50');
@@ -395,7 +403,7 @@ void main() {
 
   testWidgets('发生时间取保存成功时刻而非打开表单时刻', (tester) async {
     var current = DateTime(2026, 12, 15, 10);
-    final store = FakeExpenseStore();
+    final store = FakeExpenseRepository();
     await pumpHome(tester, store: store, clock: () => current);
 
     await tester.tap(find.text('记一笔'));
@@ -416,7 +424,9 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: const SharedPreferencesExpenseStore(),
+      store: const LocalExpenseRepository(
+        keyValueStore: SharedPreferencesKeyValueStore(),
+      ),
     );
 
     await openFormAndFill(tester, description: '进货', amount: '12.50');
@@ -428,8 +438,12 @@ void main() {
     await tester.pumpWidget(
       MyApp(
         key: UniqueKey(),
-        now: now,
-        store: const SharedPreferencesExpenseStore(),
+        viewModel: HomeViewModel(
+          repository: const LocalExpenseRepository(
+            keyValueStore: SharedPreferencesKeyValueStore(),
+          ),
+          clock: () => now,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -446,7 +460,9 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: const SharedPreferencesExpenseStore(),
+      store: const LocalExpenseRepository(
+        keyValueStore: SharedPreferencesKeyValueStore(),
+      ),
     );
 
     expect(find.textContaining('费用记录读取失败'), findsOneWidget);
@@ -458,7 +474,7 @@ void main() {
   });
 
   testWidgets('空状态显示尚未同步、待同步数量 0 与仅本机保存说明', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     expect(find.text('最后同步时间'), findsOneWidget);
     expect(find.text('尚未同步'), findsOneWidget);
@@ -472,7 +488,7 @@ void main() {
   });
 
   testWidgets('保存费用后待同步数量加 1 且费用行显示待同步', (tester) async {
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     await openFormAndFill(tester, description: '进货', amount: '12.50');
     await tester.tap(find.text('保存'));
@@ -492,7 +508,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
@@ -524,7 +540,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await pumpHome(tester, now: now, store: FakeExpenseStore());
+    await pumpHome(tester, now: now, store: FakeExpenseRepository());
 
     final rect = tester.getRect(find.byKey(const Key('home-content')));
     expect(rect.width, 480);
@@ -544,7 +560,7 @@ void main() {
     await pumpHome(
       tester,
       now: now,
-      store: FakeExpenseStore(
+      store: FakeExpenseRepository(
         records: [
           record(
             id: 'a',
