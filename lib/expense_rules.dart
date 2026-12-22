@@ -143,3 +143,8 @@ String formatOccurredAt(DateTime occurredAt, DateTime now) {
 }
 
 int pendingSyncCount(Iterable<ExpenseRecord> records) => records.length;
+
+const double maxContentWidth = 480;
+
+double contentWidthFor(double availableWidth) =>
+    availableWidth > maxContentWidth ? maxContentWidth : availableWidth;

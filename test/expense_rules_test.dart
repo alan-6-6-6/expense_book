@@ -211,4 +211,13 @@ void main() {
       );
     });
   });
+
+  group('内容宽度约束', () {
+    test('宽窗口限制为 480，窄窗口取可用宽度', () {
+      expect(contentWidthFor(1200), 480);
+      expect(contentWidthFor(480), 480);
+      expect(contentWidthFor(320), 320);
+      expect(contentWidthFor(0), 0);
+    });
+  });
 }
