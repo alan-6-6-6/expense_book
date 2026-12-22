@@ -1,39 +1,19 @@
 import 'dart:convert';
 
-import 'package:shared_preferences/shared_preferences.dart';
-
-import 'expense_rules.dart';
+import '../domain/expense_rules.dart';
+import '../services/key_value_store.dart';
+import 'expense_repository.dart';
 
 const String expenseRecordsStorageKey = 'expense_records_v1';
 
-class ExpenseLoadResult {
-  const ExpenseLoadResult._({
-    required this.isCorrupted,
-    this.records = const [],
-  });
+class LocalExpenseRepository implements ExpenseRepository {
+  const LocalExpenseRepository({required this.keyValueStore});
 
-  const ExpenseLoadResult.success(List<ExpenseRecord> records)
-    : this._(isCorrupted: false, records: records);
-
-  const ExpenseLoadResult.corrupted() : this._(isCorrupted: true);
-
-  final bool isCorrupted;
-  final List<ExpenseRecord> records;
-}
-
-abstract class ExpenseStore {
-  Future<ExpenseLoadResult> load();
-
-  Future<void> save(List<ExpenseRecord> records);
-}
-
-class SharedPreferencesExpenseStore implements ExpenseStore {
-  const SharedPreferencesExpenseStore();
+  final KeyValueStore keyValueStore;
 
   @override
-  Future<ExpenseLoadResult> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(expenseRecordsStorageKey);
+  Future<ExpenseLoadResult> loadRecords() async {
+    final raw = await keyValueStore.read(expenseRecordsStorageKey);
     if (raw == null) {
       return const ExpenseLoadResult.success([]);
     }
@@ -76,8 +56,7 @@ class SharedPreferencesExpenseStore implements ExpenseStore {
   }
 
   @override
-  Future<void> save(List<ExpenseRecord> records) async {
-    final prefs = await SharedPreferences.getInstance();
+  Future<void> saveRecords(List<ExpenseRecord> records) async {
     final payload = jsonEncode([
       for (final record in records)
         {
@@ -87,6 +66,6 @@ class SharedPreferencesExpenseStore implements ExpenseStore {
           'occurredAt': record.occurredAt.toIso8601String(),
         },
     ]);
-    await prefs.setString(expenseRecordsStorageKey, payload);
+    await keyValueStore.write(expenseRecordsStorageKey, payload);
   }
 }

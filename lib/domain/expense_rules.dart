@@ -148,3 +148,13 @@ const double maxContentWidth = 480;
 
 double contentWidthFor(double availableWidth) =>
     availableWidth > maxContentWidth ? maxContentWidth : availableWidth;
+
+class ExpenseFormSubmission {
+  const ExpenseFormSubmission({
+    required this.description,
+    required this.amountInCents,
+  });
+
+  final String description;
+  final int amountInCents;
+}

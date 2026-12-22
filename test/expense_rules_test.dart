@@ -1,4 +1,4 @@
-import 'package:expense_book/expense_rules.dart';
+import 'package:expense_book/domain/expense_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ExpenseRecord record({

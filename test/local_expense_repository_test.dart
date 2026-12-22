@@ -1,7 +1,21 @@
-import 'package:expense_book/expense_rules.dart';
-import 'package:expense_book/expense_store.dart';
+import 'package:expense_book/domain/expense_rules.dart';
+import 'package:expense_book/repositories/local_expense_repository.dart';
+import 'package:expense_book/services/key_value_store.dart';
+import 'package:expense_book/services/shared_preferences_key_value_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class InMemoryKeyValueStore implements KeyValueStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+}
 
 ExpenseRecord record({
   String id = 'r1',
@@ -20,20 +34,23 @@ ExpenseRecord record({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
+  group('LocalExpenseRepository', () {
+    late InMemoryKeyValueStore store;
+    late LocalExpenseRepository repository;
 
-  group('SharedPreferencesExpenseStore', () {
+    setUp(() {
+      store = InMemoryKeyValueStore();
+      repository = LocalExpenseRepository(keyValueStore: store);
+    });
+
     test('首次启动无数据时返回空列表', () async {
-      final result = await const SharedPreferencesExpenseStore().load();
+      final result = await repository.loadRecords();
 
       expect(result.isCorrupted, isFalse);
       expect(result.records, isEmpty);
     });
 
     test('保存后能读回全部字段', () async {
-      const store = SharedPreferencesExpenseStore();
       final records = [
         record(
           id: 'a',
@@ -49,8 +66,8 @@ void main() {
         ),
       ];
 
-      await store.save(records);
-      final result = await store.load();
+      await repository.saveRecords(records);
+      final result = await repository.loadRecords();
 
       expect(result.isCorrupted, isFalse);
       expect(result.records, hasLength(2));
@@ -62,9 +79,9 @@ void main() {
     });
 
     test('正常空数据按空列表处理', () async {
-      SharedPreferences.setMockInitialValues({expenseRecordsStorageKey: '[]'});
+      store.values[expenseRecordsStorageKey] = '[]';
 
-      final result = await const SharedPreferencesExpenseStore().load();
+      final result = await repository.loadRecords();
 
       expect(result.isCorrupted, isFalse);
       expect(result.records, isEmpty);
@@ -72,26 +89,35 @@ void main() {
 
     test('损坏 JSON 返回损坏状态且不覆盖原始数据', () async {
       const raw = '{broken json';
-      SharedPreferences.setMockInitialValues({expenseRecordsStorageKey: raw});
+      store.values[expenseRecordsStorageKey] = raw;
 
-      final result = await const SharedPreferencesExpenseStore().load();
+      final result = await repository.loadRecords();
 
       expect(result.isCorrupted, isTrue);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(expenseRecordsStorageKey), raw);
+      expect(store.values[expenseRecordsStorageKey], raw);
     });
 
     test('结构损坏的记录返回损坏状态且不覆盖原始数据', () async {
       const raw =
           '[{"id":1,"description":"x","amountInCents":100,'
           '"occurredAt":"2026-12-15T10:00:00.000"}]';
-      SharedPreferences.setMockInitialValues({expenseRecordsStorageKey: raw});
+      store.values[expenseRecordsStorageKey] = raw;
 
-      final result = await const SharedPreferencesExpenseStore().load();
+      final result = await repository.loadRecords();
 
       expect(result.isCorrupted, isTrue);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(expenseRecordsStorageKey), raw);
+      expect(store.values[expenseRecordsStorageKey], raw);
+    });
+  });
+
+  group('SharedPreferencesKeyValueStore', () {
+    test('读写字符串键', () async {
+      SharedPreferences.setMockInitialValues({});
+      const store = SharedPreferencesKeyValueStore();
+
+      expect(await store.read('k'), isNull);
+      await store.write('k', 'v');
+      expect(await store.read('k'), 'v');
     });
   });
 }
