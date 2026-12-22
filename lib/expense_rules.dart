@@ -46,3 +46,68 @@ String formatYuan(int cents) {
   );
   return '${negative ? '-' : ''}¥$yuanText.$fraction';
 }
+
+const int maxDescriptionLength = 100;
+const int maxAmountInCents = 99999999;
+
+const String descriptionRequiredMessage = '请输入费用说明';
+const String descriptionTooLongMessage = '说明不能超过100字';
+const String amountInvalidMessage = '请输入有效的金额';
+const String amountMustBePositiveMessage = '金额必须大于 0';
+const String amountTooManyDecimalsMessage = '金额最多保留两位小数';
+const String amountOverLimitMessage = '金额不能超过 999999.99 元';
+
+String normalizeDescription(String raw) => raw.trim();
+
+String? validateDescription(String raw) {
+  final normalized = normalizeDescription(raw);
+  if (normalized.isEmpty) {
+    return descriptionRequiredMessage;
+  }
+  if (normalized.runes.length > maxDescriptionLength) {
+    return descriptionTooLongMessage;
+  }
+  return null;
+}
+
+int? parseAmountToCents(String raw) {
+  final text = raw.trim();
+  final match = RegExp(r'^(-?)(\d+)(?:\.(\d{1,2}))?$').firstMatch(text);
+  if (match == null) {
+    return null;
+  }
+  final yuan = int.tryParse(match.group(2)!);
+  if (yuan == null) {
+    return null;
+  }
+  final fraction = int.parse((match.group(3) ?? '').padRight(2, '0'));
+  final cents = yuan * 100 + fraction;
+  return match.group(1) == '-' ? -cents : cents;
+}
+
+String? validateAmount(String raw) {
+  final text = raw.trim();
+  if (text.isEmpty || !RegExp(r'^-?\d+(\.\d+)?$').hasMatch(text)) {
+    return amountInvalidMessage;
+  }
+  final dot = text.indexOf('.');
+  if (dot >= 0 && text.length - dot - 1 > 2) {
+    return amountTooManyDecimalsMessage;
+  }
+  final unsigned = text.startsWith('-') ? text.substring(1) : text;
+  final integerPart = unsigned.split('.').first;
+  if (integerPart.length > 9) {
+    return amountOverLimitMessage;
+  }
+  final cents = parseAmountToCents(text);
+  if (cents == null) {
+    return amountInvalidMessage;
+  }
+  if (cents <= 0) {
+    return amountMustBePositiveMessage;
+  }
+  if (cents > maxAmountInCents) {
+    return amountOverLimitMessage;
+  }
+  return null;
+}

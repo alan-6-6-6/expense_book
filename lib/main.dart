@@ -115,6 +115,34 @@ class ExpenseFormSheet extends StatefulWidget {
 
 class _ExpenseFormSheetState extends State<ExpenseFormSheet> {
   final ExpenseFormDraft _draft = ExpenseFormDraft();
+  String? _descriptionError;
+  String? _amountError;
+
+  void _onDescriptionChanged(String value) {
+    _draft.updateDescription(value);
+    if (_descriptionError != null) {
+      setState(() => _descriptionError = null);
+    }
+  }
+
+  void _onAmountChanged(String value) {
+    _draft.updateAmount(value);
+    if (_amountError != null) {
+      setState(() => _amountError = null);
+    }
+  }
+
+  void _save() {
+    final descriptionError = validateDescription(_draft.description);
+    final amountError = validateAmount(_draft.amount);
+    setState(() {
+      _descriptionError = descriptionError;
+      _amountError = amountError;
+    });
+    if (descriptionError != null || amountError != null) {
+      return;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,18 +161,25 @@ class _ExpenseFormSheetState extends State<ExpenseFormSheet> {
           const SizedBox(height: 16),
           TextField(
             key: const Key('description-field'),
-            decoration: const InputDecoration(labelText: '费用说明'),
-            onChanged: _draft.updateDescription,
+            decoration: InputDecoration(
+              labelText: '费用说明',
+              errorText: _descriptionError,
+            ),
+            onChanged: _onDescriptionChanged,
           ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('amount-field'),
-            decoration: const InputDecoration(labelText: '金额', prefixText: '¥'),
+            decoration: InputDecoration(
+              labelText: '金额',
+              prefixText: '¥',
+              errorText: _amountError,
+            ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: _draft.updateAmount,
+            onChanged: _onAmountChanged,
           ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: () {}, child: const Text('保存')),
+          FilledButton(onPressed: _save, child: const Text('保存')),
         ],
       ),
     );
