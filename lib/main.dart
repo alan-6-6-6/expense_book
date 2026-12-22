@@ -2,106 +2,197 @@ import 'package:material_ui/material_ui.dart';
 
 import 'expense_form.dart';
 import 'expense_rules.dart';
+import 'expense_store.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.records = const [], this.now});
+  const MyApp({super.key, this.store, this.now, this.clock});
 
-  final List<ExpenseRecord> records;
+  final ExpenseStore? store;
   final DateTime? now;
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '门店费用簿',
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
-      home: HomePage(records: records, now: now),
+      home: HomePage(store: store, now: now, clock: clock),
     );
   }
 }
 
-class HomePage extends StatelessWidget {
-  const HomePage({super.key, this.records = const [], this.now});
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, this.store, this.now, this.clock});
 
-  final List<ExpenseRecord> records;
+  final ExpenseStore? store;
   final DateTime? now;
+  final DateTime Function()? clock;
 
-  Future<void> _openExpenseForm(BuildContext context) {
-    return showModalBottomSheet<void>(
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  late final ExpenseStore _store;
+  List<ExpenseRecord> _records = const [];
+  bool _loading = true;
+  bool _loadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.store ?? const SharedPreferencesExpenseStore();
+    _loadRecords();
+  }
+
+  DateTime get _currentTime =>
+      widget.now ?? widget.clock?.call() ?? DateTime.now();
+
+  Future<void> _loadRecords() async {
+    final result = await _store.load();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _loading = false;
+      _loadFailed = result.isCorrupted;
+      _records = result.isCorrupted
+          ? const []
+          : sortExpenseRecords(result.records);
+    });
+  }
+
+  Future<void> _openExpenseForm() async {
+    final submission = await showModalBottomSheet<ExpenseFormSubmission>(
       context: context,
       isScrollControlled: true,
       builder: (_) => const ExpenseFormSheet(),
     );
+    if (submission == null || !mounted) {
+      return;
+    }
+    final occurredAt = _currentTime;
+    final record = ExpenseRecord(
+      id: '${occurredAt.microsecondsSinceEpoch}-${_records.length}',
+      description: submission.description,
+      amountInCents: submission.amountInCents,
+      occurredAt: occurredAt,
+    );
+    final updated = sortExpenseRecords([..._records, record]);
+    await _store.save(updated);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _records = updated);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已保存在本机')));
   }
 
   @override
   Widget build(BuildContext context) {
-    final current = now ?? DateTime.now();
-    final total = monthlyTotalInCents(records, current);
+    final theme = Theme.of(context);
+    final current = _currentTime;
+    final total = monthlyTotalInCents(_records, current);
     final overBudget = isOverBudget(total);
+
+    Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_loadFailed) {
+      body = const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('费用记录读取失败，数据可能已损坏。为避免覆盖原始数据，暂不能修改记录。'),
+        ),
+      );
+    } else {
+      body = Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _SummaryItem(
+                        label: '本月总额',
+                        value: formatYuan(total),
+                        valueKey: const Key('monthly-total'),
+                        valueColor: overBudget ? Colors.red : null,
+                      ),
+                    ),
+                    Expanded(
+                      child: _SummaryItem(
+                        label: '备用金',
+                        value: formatYuan(monthlyBudgetInCents),
+                      ),
+                    ),
+                  ],
+                ),
+                if (overBudget) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '已超出备用金 ${formatYuan(overageInCents(total))}',
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                if (_records.isEmpty)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text('还没有费用，点下方按钮记一笔'),
+                    ),
+                  )
+                else ...[
+                  Text('最近费用', style: theme.textTheme.titleMedium),
+                  for (final record in _records)
+                    _ExpenseRow(record: record, now: current),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _openExpenseForm,
+                icon: const Icon(Icons.add),
+                label: const Text('记一笔'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('门店费用簿')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _SummaryItem(
-                          label: '本月总额',
-                          value: formatYuan(total),
-                          valueColor: overBudget ? Colors.red : null,
-                        ),
-                      ),
-                      Expanded(
-                        child: _SummaryItem(
-                          label: '备用金',
-                          value: formatYuan(monthlyBudgetInCents),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (overBudget) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      '已超出备用金 ${formatYuan(overageInCents(total))}',
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  if (records.isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Text('还没有费用，点下方按钮记一笔'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => _openExpenseForm(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('记一笔'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: SafeArea(child: body),
+    );
+  }
+}
+
+class _ExpenseRow extends StatelessWidget {
+  const _ExpenseRow({required this.record, required this.now});
+
+  final ExpenseRecord record;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(record.description),
+      subtitle: Text(formatOccurredAt(record.occurredAt, now)),
+      trailing: Text(formatYuan(record.amountInCents)),
     );
   }
 }
@@ -142,6 +233,16 @@ class _ExpenseFormSheetState extends State<ExpenseFormSheet> {
     if (descriptionError != null || amountError != null) {
       return;
     }
+    final amountInCents = parseAmountToCents(_draft.amount);
+    if (amountInCents == null) {
+      return;
+    }
+    Navigator.of(context).pop(
+      ExpenseFormSubmission(
+        description: normalizeDescription(_draft.description),
+        amountInCents: amountInCents,
+      ),
+    );
   }
 
   @override
@@ -190,11 +291,13 @@ class _SummaryItem extends StatelessWidget {
   const _SummaryItem({
     required this.label,
     required this.value,
+    this.valueKey,
     this.valueColor,
   });
 
   final String label;
   final String value;
+  final Key? valueKey;
   final Color? valueColor;
 
   @override
@@ -207,6 +310,7 @@ class _SummaryItem extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
+          key: valueKey,
           style: theme.textTheme.headlineSmall?.copyWith(color: valueColor),
         ),
       ],

@@ -111,3 +111,33 @@ String? validateAmount(String raw) {
   }
   return null;
 }
+
+List<ExpenseRecord> sortExpenseRecords(Iterable<ExpenseRecord> records) {
+  final indexed = List.generate(
+    records.length,
+    (index) => (record: records.elementAt(index), index: index),
+  );
+  indexed.sort((a, b) {
+    final byTime = b.record.occurredAt.compareTo(a.record.occurredAt);
+    if (byTime != 0) {
+      return byTime;
+    }
+    return b.index.compareTo(a.index);
+  });
+  return [for (final item in indexed) item.record];
+}
+
+String formatOccurredAt(DateTime occurredAt, DateTime now) {
+  final sameDay =
+      occurredAt.year == now.year &&
+      occurredAt.month == now.month &&
+      occurredAt.day == now.day;
+  final hour = occurredAt.hour.toString().padLeft(2, '0');
+  final minute = occurredAt.minute.toString().padLeft(2, '0');
+  if (sameDay) {
+    return '今天 $hour:$minute';
+  }
+  final month = occurredAt.month.toString().padLeft(2, '0');
+  final day = occurredAt.day.toString().padLeft(2, '0');
+  return '$month-$day $hour:$minute';
+}
