@@ -142,6 +142,24 @@ class _HomePageState extends State<HomePage> {
                     style: const TextStyle(color: Colors.red),
                   ),
                 ],
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: _SummaryItem(label: '最后同步时间', value: '尚未同步'),
+                    ),
+                    Expanded(
+                      child: _SummaryItem(
+                        label: '待同步数量',
+                        value: pendingSyncCount(_records).toString(),
+                        valueKey: const Key('pending-count'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('数据仅保存在本机，尚未开启云端同步', style: theme.textTheme.bodySmall),
                 const SizedBox(height: 24),
                 if (_records.isEmpty)
                   const Center(
@@ -191,7 +209,16 @@ class _ExpenseRow extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(record.description),
-      subtitle: Text(formatOccurredAt(record.occurredAt, now)),
+      subtitle: Wrap(
+        spacing: 8,
+        children: [
+          Text(formatOccurredAt(record.occurredAt, now)),
+          const Text(
+            '待同步',
+            style: TextStyle(fontSize: 12, color: Colors.orange),
+          ),
+        ],
+      ),
       trailing: Text(formatYuan(record.amountInCents)),
     );
   }

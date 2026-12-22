@@ -141,3 +141,5 @@ String formatOccurredAt(DateTime occurredAt, DateTime now) {
   final day = occurredAt.day.toString().padLeft(2, '0');
   return '$month-$day $hour:$minute';
 }
+
+int pendingSyncCount(Iterable<ExpenseRecord> records) => records.length;
