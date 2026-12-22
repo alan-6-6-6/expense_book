@@ -111,4 +111,72 @@ void main() {
     expect(find.text('¥3,000.01'), findsOneWidget);
     expect(find.text('已超出备用金 ¥0.01'), findsOneWidget);
   });
+
+  testWidgets('首页有唯一的记一笔主按钮，点击弹出底部表单', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+
+    expect(find.text('记一笔'), findsOneWidget);
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('费用说明'), findsOneWidget);
+    expect(find.text('金额'), findsOneWidget);
+    expect(find.text('保存'), findsOneWidget);
+    expect(find.byKey(const Key('description-field')), findsOneWidget);
+    expect(find.byKey(const Key('amount-field')), findsOneWidget);
+
+    final amountField = tester.widget<TextField>(
+      find.byKey(const Key('amount-field')),
+    );
+    expect(
+      amountField.keyboardType,
+      TextInputType.numberWithOptions(decimal: true),
+    );
+  });
+
+  testWidgets('点击遮罩关闭底部表单并丢弃未保存内容', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('description-field')), '进货');
+    await tester.enterText(find.byKey(const Key('amount-field')), '12.50');
+    expect(find.text('进货'), findsOneWidget);
+
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    expect(find.text('费用说明'), findsNothing);
+    expect(find.text('进货'), findsNothing);
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('费用说明'), findsOneWidget);
+    expect(find.text('进货'), findsNothing);
+    expect(find.text('12.50'), findsNothing);
+  });
+
+  testWidgets('下滑关闭底部表单并丢弃未保存内容', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('description-field')), '进货');
+    await tester.enterText(find.byKey(const Key('amount-field')), '12.50');
+
+    await tester.fling(find.byType(BottomSheet), const Offset(0, 500), 1000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('费用说明'), findsNothing);
+    expect(find.text('进货'), findsNothing);
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('费用说明'), findsOneWidget);
+    expect(find.text('进货'), findsNothing);
+    expect(find.text('12.50'), findsNothing);
+  });
 }
