@@ -179,4 +179,98 @@ void main() {
     expect(find.text('进货'), findsNothing);
     expect(find.text('12.50'), findsNothing);
   });
+
+  testWidgets('费用说明为空或仅空白时字段下方提示且不关闭表单', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('description-field')),
+      ' \n\t ',
+    );
+    await tester.enterText(find.byKey(const Key('amount-field')), '12');
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+
+    expect(find.text('请输入费用说明'), findsOneWidget);
+    expect(find.byKey(const Key('description-field')), findsOneWidget);
+  });
+
+  testWidgets('费用说明超过 100 字时字段下方提示，修改后立即清除', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('description-field')),
+      'a' * 101,
+    );
+    await tester.enterText(find.byKey(const Key('amount-field')), '12');
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+
+    expect(find.text('说明不能超过100字'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('description-field')),
+      'a' * 100,
+    );
+    await tester.pump();
+
+    expect(find.text('说明不能超过100字'), findsNothing);
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+    expect(find.text('说明不能超过100字'), findsNothing);
+  });
+
+  testWidgets('金额非法时字段下方显示对应错误提示', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('description-field')), '进货');
+
+    final cases = [
+      ('0', '金额必须大于 0'),
+      ('-5', '金额必须大于 0'),
+      ('abc', '请输入有效的金额'),
+      ('12.345', '金额最多保留两位小数'),
+      ('1000000', '金额不能超过 999999.99 元'),
+    ];
+
+    for (final (amount, message) in cases) {
+      await tester.enterText(find.byKey(const Key('amount-field')), amount);
+      await tester.pump();
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+
+      expect(find.text(message), findsOneWidget, reason: amount);
+      expect(find.byKey(const Key('amount-field')), findsOneWidget);
+    }
+  });
+
+  testWidgets('修改字段后只清除该字段的错误提示', (tester) async {
+    await tester.pumpWidget(MyApp(now: now));
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('amount-field')), '0');
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+
+    expect(find.text('请输入费用说明'), findsOneWidget);
+    expect(find.text('金额必须大于 0'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('description-field')), '进货');
+    await tester.pump();
+
+    expect(find.text('请输入费用说明'), findsNothing);
+    expect(find.text('金额必须大于 0'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('amount-field')), '12');
+    await tester.pump();
+
+    expect(find.text('金额必须大于 0'), findsNothing);
+  });
 }

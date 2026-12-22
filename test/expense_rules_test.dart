@@ -86,4 +86,64 @@ void main() {
       expect(formatYuan(100000000), '¥1,000,000.00');
     });
   });
+
+  group('费用说明校验', () {
+    test('为空或只含空格、换行、制表符时提示', () {
+      expect(validateDescription(''), '请输入费用说明');
+      expect(validateDescription('   '), '请输入费用说明');
+      expect(validateDescription('\n\t'), '请输入费用说明');
+      expect(validateDescription(' \n\t '), '请输入费用说明');
+    });
+
+    test('100 字通过，101 字提示超长', () {
+      expect(validateDescription('a' * 100), isNull);
+      expect(validateDescription('a' * 101), '说明不能超过100字');
+    });
+
+    test('去掉首尾所有空白后保存并计算长度', () {
+      expect(normalizeDescription('  进货\n\t'), '进货');
+      expect(validateDescription('  ${'a' * 100}  '), isNull);
+      expect(validateDescription('\t${'a' * 100}\n'), isNull);
+      expect(validateDescription('  ${'a' * 101}  '), '说明不能超过100字');
+    });
+  });
+
+  group('金额校验', () {
+    test('为空或非法格式提示请输入有效的金额', () {
+      expect(validateAmount(''), '请输入有效的金额');
+      expect(validateAmount('   '), '请输入有效的金额');
+      expect(validateAmount('abc'), '请输入有效的金额');
+      expect(validateAmount('12a'), '请输入有效的金额');
+      expect(validateAmount('1,000'), '请输入有效的金额');
+    });
+
+    test('0 或负数提示金额必须大于 0', () {
+      expect(validateAmount('0'), '金额必须大于 0');
+      expect(validateAmount('0.00'), '金额必须大于 0');
+      expect(validateAmount('-1'), '金额必须大于 0');
+      expect(validateAmount('-0.01'), '金额必须大于 0');
+    });
+
+    test('超过两位小数提示', () {
+      expect(validateAmount('12.345'), '金额最多保留两位小数');
+      expect(validateAmount('0.001'), '金额最多保留两位小数');
+    });
+
+    test('超过上限提示', () {
+      expect(validateAmount('1000000'), '金额不能超过 999999.99 元');
+      expect(validateAmount('1000000.00'), '金额不能超过 999999.99 元');
+    });
+
+    test('合法金额通过并解析为分', () {
+      for (final input in ['1', '12', '12.5', '12.50', '0.01', '999999.99']) {
+        expect(validateAmount(input), isNull, reason: input);
+      }
+      expect(validateAmount(' 12.50 '), isNull);
+      expect(parseAmountToCents('12'), 1200);
+      expect(parseAmountToCents('12.5'), 1250);
+      expect(parseAmountToCents('12.50'), 1250);
+      expect(parseAmountToCents('0.01'), 1);
+      expect(parseAmountToCents('999999.99'), 99999999);
+    });
+  });
 }
