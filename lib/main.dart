@@ -70,6 +70,7 @@ class _HomePageState extends State<HomePage> {
     final submission = await showModalBottomSheet<ExpenseFormSubmission>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: maxContentWidth),
       builder: (_) => const ExpenseFormSheet(),
     );
     if (submission == null || !mounted) {
@@ -193,7 +194,15 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('门店费用簿')),
-      body: SafeArea(child: body),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            key: const Key('home-content'),
+            constraints: const BoxConstraints(maxWidth: maxContentWidth),
+            child: body,
+          ),
+        ),
+      ),
     );
   }
 }

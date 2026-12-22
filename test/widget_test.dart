@@ -517,4 +517,52 @@ void main() {
     expect(find.text('待同步'), findsNWidgets(2));
     expect(find.textContaining('已同步'), findsNothing);
   });
+
+  testWidgets('宽窗口内容居中且最大宽度为 480', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpHome(tester, now: now, store: FakeExpenseStore());
+
+    final rect = tester.getRect(find.byKey(const Key('home-content')));
+    expect(rect.width, 480);
+    expect(rect.center.dx, 600);
+    expect(rect.left, 360);
+    expect(rect.right, 840);
+  });
+
+  testWidgets('窄窗口无横向溢出且 100 字说明正常布局', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final longDescription = '费用说明' * 25;
+    expect(longDescription.length, 100);
+    await pumpHome(
+      tester,
+      now: now,
+      store: FakeExpenseStore(
+        records: [
+          record(
+            id: 'a',
+            description: longDescription,
+            amountInCents: 99999999,
+            occurredAt: DateTime(2026, 12, 15, 9),
+          ),
+        ],
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final rect = tester.getRect(find.byKey(const Key('home-content')));
+    expect(rect.width, 320);
+
+    await tester.tap(find.text('记一笔'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('费用说明'), findsOneWidget);
+  });
 }
